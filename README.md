@@ -29,6 +29,8 @@ Dark mode is the default (☀ switches to light mode).
   items are automatically linked to the nearest location (within 75 km) and can be moved to another
   location at any time. Locations are listed in the order you visit them.
 - **Calendar.** Plan when you are in which location (e.g. Kyoto 23.09 – 25.09, Tokyo 25.09 – 28.09).
+  Search a place directly in the stay form (saved locations are suggested), or use **Choose on map**.
+  New places are saved as locations automatically. The end date automatically moves after the start date.
 - **High-priority "travel on" markers.** Add a departure such as *leave Kyoto for Tokyo on 25.09 at
   18:00*. It is shown clearly in red: on the calendar day, next to the location in the list, and
   as a dashed route with a label on the map. When two locations share a day without such a marker

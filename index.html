@@ -64,10 +64,12 @@
 
         <form id="stay-form" class="card">
           <h2>I am staying in…</h2>
-          <select id="stay-location" aria-label="Location" required></select>
+          <input id="stay-location" type="search" list="stay-locations" aria-label="Location" placeholder="Search a place, e.g. Kyoto" autocomplete="off" required>
+          <datalist id="stay-locations"></datalist>
+          <button id="stay-pick" class="btn" type="button">Choose on map</button>
           <div class="row">
             <label>From <input id="stay-start" type="date" required></label>
-            <label>To <input id="stay-end" type="date"></label>
+            <label>To <input id="stay-end" type="date" required></label>
           </div>
           <button class="btn primary" type="submit">Add stay</button>
         </form>

@@ -1,5 +1,6 @@
 /* global L */
 import {
+  findLocationByName,
   formatDate,
   formatRange,
   getDayPlan,
@@ -13,6 +14,7 @@ import {
   parseMapsInput,
   pickNewer,
   removeLocation,
+  stayEndDate,
   uid,
 } from './model.js';
 import {
@@ -30,6 +32,8 @@ let driveInitializing = false;
 let queuedDriveEdits = [];
 let pickCallback = null;
 let calendarMonth = initialMonth();
+let stayPoint = null;
+let selectingStayEnd = false;
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -402,12 +406,15 @@ function renderCalendar() {
         // First click picks the stay start, the next click (on a later day) the stay end.
         const start = $('#stay-start');
         const end = $('#stay-end');
-        if (!start.value || end.value || iso < start.value) {
+        if (!selectingStayEnd || iso <= start.value) {
           start.value = iso;
-          end.value = '';
+          end.value = stayEndDate(iso, '');
+          selectingStayEnd = true;
         } else {
           end.value = iso;
+          selectingStayEnd = false;
         }
+        syncStayDates();
         $('#dep-date').value = iso;
       },
     },
@@ -462,20 +469,66 @@ $('#cal-next').addEventListener('click', () => {
   renderCalendar();
 });
 
+function syncStayDates() {
+  const start = $('#stay-start').value;
+  const end = $('#stay-end');
+  end.min = stayEndDate(start, '');
+  if (start) end.value = stayEndDate(start, end.value);
+}
+
+for (const selector of ['#stay-start', '#stay-end']) {
+  $(selector).addEventListener('input', () => {
+    selectingStayEnd = false;
+    syncStayDates();
+  });
+}
+
+$('#stay-location').addEventListener('input', () => {
+  stayPoint = null;
+  stopPick();
+});
+
+$('#stay-pick').addEventListener('click', () => {
+  startPick('Click on the map to choose your stay location.', (point) => {
+    stayPoint = point;
+    if (!$('#stay-location').value.trim()) {
+      $('#stay-location').value = `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+    }
+    setView('calendar');
+  });
+});
+
 $('#stay-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  const locationId = $('#stay-location').value;
+  const input = $('#stay-location').value.trim();
   const start = $('#stay-start').value;
-  const end = $('#stay-end').value || start;
-  if (!locationId || !start) return;
-  if (end < start) {
-    alert('The end date must be on or after the start date.');
-    return;
-  }
-  update((s) => { s.stays.push({ id: uid('stay'), locationId, start, end }); });
-  calendarMonth = { year: Number(start.slice(0, 4)), month: Number(start.slice(5, 7)) - 1 };
-  renderCalendar();
-  $('#stay-form').reset();
+  const end = stayEndDate(start, $('#stay-end').value);
+  if (!input || !start || !end) return;
+  stopPick();
+  const pickedPoint = stayPoint;
+  const existing = pickedPoint ? null : findLocationByName(state.locations, input);
+  const addStay = (point) => {
+    update((s) => {
+      const location = !pickedPoint && findLocationByName(s.locations, input);
+      const locationId = location?.id || uid('loc');
+      if (!location) {
+        s.locations.push({
+          id: locationId, name: input, lat: point.lat, lng: point.lng, color: nextLocationColor(s.locations),
+        });
+      }
+      s.stays.push({ id: uid('stay'), locationId, start, end });
+    });
+    calendarMonth = { year: Number(start.slice(0, 4)), month: Number(start.slice(5, 7)) - 1 };
+    renderCalendar();
+    $('#stay-form').reset();
+    stayPoint = null;
+    selectingStayEnd = false;
+    syncStayDates();
+    setView('calendar');
+    map.setView([point.lat, point.lng], 11);
+  };
+  if (existing || pickedPoint) addStay(existing || pickedPoint);
+  else resolvePoint(input, 'the stay location', addStay);
 });
 
 $('#departure-form').addEventListener('submit', (e) => {
@@ -663,7 +716,8 @@ if (getClientId()) loadGis().catch(() => {});
 // ---------------------------------------------------------------- Render
 
 function render() {
-  for (const sel of ['#stay-location', '#dep-from', '#dep-to']) locationOptions($(sel));
+  for (const sel of ['#dep-from', '#dep-to']) locationOptions($(sel));
+  $('#stay-locations').replaceChildren(...state.locations.map((l) => h('option', { value: l.name })));
   locationOptions($('#item-location'), { includeAuto: true });
   renderGroups();
   renderCalendar();
