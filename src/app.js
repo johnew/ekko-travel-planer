@@ -490,10 +490,12 @@ $('#stay-location').addEventListener('input', () => {
 
 $('#stay-pick').addEventListener('click', () => {
   startPick('Click on the map to choose your stay location.', (point) => {
-    stayPoint = point;
-    if (!$('#stay-location').value.trim()) {
-      $('#stay-location').value = `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+    const input = $('#stay-location');
+    const previousCoordinates = stayPoint ? `${stayPoint.lat.toFixed(5)}, ${stayPoint.lng.toFixed(5)}` : '';
+    if (!input.value.trim() || input.value === previousCoordinates) {
+      input.value = `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
     }
+    stayPoint = point;
     setView('calendar');
   });
 });
@@ -515,6 +517,9 @@ $('#stay-form').addEventListener('submit', (e) => {
         s.locations.push({
           id: locationId, name: input, lat: point.lat, lng: point.lng, color: nextLocationColor(s.locations),
         });
+        for (const item of s.items) {
+          if (!item.locationId && nearestLocation([{ id: locationId, ...point }], item)) item.locationId = locationId;
+        }
       }
       s.stays.push({ id: uid('stay'), locationId, start, end });
     });
