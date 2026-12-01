@@ -2,6 +2,8 @@
 
 MVP of an interactive map with a calendar that lets you plan vacations/trips.
 
+It is available here: https://johnew.github.io/ekko-travel-planer/
+
 Ekko is a static website – there is **no backend**. Your trip is stored in your browser and can
 optionally be synced through **your own Google Drive**.
 
