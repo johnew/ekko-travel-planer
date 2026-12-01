@@ -225,7 +225,18 @@ export function nextLocationColor(locations) {
   return LOCATION_COLORS[locations.length % LOCATION_COLORS.length];
 }
 
+export function findLocationByName(locations, name) {
+  const query = name.trim().toLowerCase();
+  return locations.find((location) => location.name.trim().toLowerCase() === query) || null;
+}
+
 // ---------- Dates ----------
+
+/** Keeps a later end date, otherwise defaults to the day after the start. */
+export function stayEndDate(start, end) {
+  if (!isIsoDate(start)) return '';
+  return isIsoDate(end) && end > start ? end : addDays(start, 1);
+}
 
 export function addDays(iso, days) {
   const d = new Date(`${iso}T00:00:00Z`);

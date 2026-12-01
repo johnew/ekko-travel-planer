@@ -1,5 +1,6 @@
 /* global L */
 import {
+  findLocationByName,
   formatDate,
   formatRange,
   getDayPlan,
@@ -13,6 +14,7 @@ import {
   parseMapsInput,
   pickNewer,
   removeLocation,
+  stayEndDate,
   uid,
 } from './model.js';
 import {
@@ -30,6 +32,11 @@ let driveInitializing = false;
 let queuedDriveEdits = [];
 let pickCallback = null;
 let calendarMonth = initialMonth();
+let stayPoint = null;
+let stayLocationId = null;
+let staySubmissionPending = false;
+let staySubmissionId = 0;
+let selectingStayEnd = false;
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -58,6 +65,18 @@ function escapeHtml(s) {
 
 function locationById(id) {
   return state.locations.find((l) => l.id === id) || null;
+}
+
+function stayLocationOptionValue(location) {
+  const normalizedName = location.name.trim().toLowerCase();
+  const sameName = state.locations.filter((l) => l.name.trim().toLowerCase() === normalizedName);
+  if (sameName.length < 2) return location.name;
+  const coordinates = `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}`;
+  const coordinateMatches = sameName.filter(
+    (l) => `${l.lat.toFixed(5)}, ${l.lng.toFixed(5)}` === coordinates,
+  );
+  const disambiguator = coordinateMatches.length > 1 ? ` · ${sameName.indexOf(location) + 1}` : '';
+  return `${location.name} (${coordinates})${disambiguator}`;
 }
 
 function update(mutator) {
@@ -123,6 +142,19 @@ function stopPick() {
   pickCallback = null;
   $('#pick-hint').hidden = true;
   map.getContainer().classList.remove('picking');
+}
+
+function setStaySubmissionPending(pending) {
+  staySubmissionPending = pending;
+  $('#stay-form button[type="submit"]').disabled = pending;
+  $('#stay-pick').disabled = pending;
+}
+
+function cancelStaySubmission() {
+  if (!staySubmissionPending) return;
+  staySubmissionId += 1;
+  setStaySubmissionPending(false);
+  setStatus('');
 }
 
 function itemPopup(item) {
@@ -402,12 +434,15 @@ function renderCalendar() {
         // First click picks the stay start, the next click (on a later day) the stay end.
         const start = $('#stay-start');
         const end = $('#stay-end');
-        if (!start.value || end.value || iso < start.value) {
+        if (!selectingStayEnd || iso <= start.value) {
           start.value = iso;
-          end.value = '';
+          end.value = stayEndDate(iso, end.value);
+          selectingStayEnd = true;
         } else {
           end.value = iso;
+          selectingStayEnd = false;
         }
+        syncStayDates();
         $('#dep-date').value = iso;
       },
     },
@@ -462,20 +497,91 @@ $('#cal-next').addEventListener('click', () => {
   renderCalendar();
 });
 
+function syncStayDates() {
+  const start = $('#stay-start').value;
+  const end = $('#stay-end');
+  end.min = stayEndDate(start, '');
+  if (start) end.value = stayEndDate(start, end.value);
+}
+
+for (const selector of ['#stay-start', '#stay-end']) {
+  $(selector).addEventListener('input', () => {
+    selectingStayEnd = false;
+    syncStayDates();
+  });
+}
+
+$('#stay-location').addEventListener('input', () => {
+  stayPoint = null;
+  stayLocationId = state.locations.find((l) => stayLocationOptionValue(l) === $('#stay-location').value)?.id || null;
+  cancelStaySubmission();
+  stopPick();
+});
+
+$('#stay-pick').addEventListener('click', () => {
+  startPick('Click on the map to choose your stay location.', (point) => {
+    const input = $('#stay-location');
+    const previousCoordinates = stayPoint ? `${stayPoint.lat.toFixed(5)}, ${stayPoint.lng.toFixed(5)}` : '';
+    if (!input.value.trim() || input.value === previousCoordinates) {
+      input.value = `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+    }
+    stayPoint = point;
+    stayLocationId = null;
+    setView('calendar');
+  });
+});
+
 $('#stay-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  const locationId = $('#stay-location').value;
+  if (staySubmissionPending) return;
+  const input = $('#stay-location').value.trim();
   const start = $('#stay-start').value;
-  const end = $('#stay-end').value || start;
-  if (!locationId || !start) return;
-  if (end < start) {
-    alert('The end date must be on or after the start date.');
-    return;
-  }
-  update((s) => { s.stays.push({ id: uid('stay'), locationId, start, end }); });
-  calendarMonth = { year: Number(start.slice(0, 4)), month: Number(start.slice(5, 7)) - 1 };
-  renderCalendar();
-  $('#stay-form').reset();
+  const end = stayEndDate(start, $('#stay-end').value);
+  if (!input || !start || !end) return;
+  stopPick();
+  const pickedPoint = stayPoint;
+  const selectedLocation = pickedPoint ? null : locationById(stayLocationId);
+  const existing = pickedPoint ? null : selectedLocation
+    || (stayLocationId ? null : findLocationByName(state.locations, input));
+  const submissionId = ++staySubmissionId;
+  setStaySubmissionPending(true);
+  const addStay = (point) => {
+    if (submissionId !== staySubmissionId) return;
+    try {
+      update((s) => {
+        const location = pickedPoint ? null : selectedLocation
+          ? s.locations.find((l) => l.id === selectedLocation.id) || selectedLocation
+          : stayLocationId ? null : findLocationByName(s.locations, input);
+        const locationId = location?.id || uid('loc');
+        if (!s.locations.some((l) => l.id === locationId)) {
+          s.locations.push({
+            id: locationId, name: location?.name || input, lat: point.lat, lng: point.lng, color: nextLocationColor(s.locations),
+          });
+          for (const item of s.items) {
+            if (!item.locationId && nearestLocation([{ id: locationId, ...point }], item)) item.locationId = locationId;
+          }
+        }
+        s.stays.push({ id: uid('stay'), locationId, start, end });
+      });
+      calendarMonth = { year: Number(start.slice(0, 4)), month: Number(start.slice(5, 7)) - 1 };
+      renderCalendar();
+      $('#stay-form').reset();
+      stayPoint = null;
+      stayLocationId = null;
+      selectingStayEnd = false;
+      syncStayDates();
+      setView('calendar');
+      map.setView([point.lat, point.lng], 11);
+    } finally {
+      if (submissionId === staySubmissionId) setStaySubmissionPending(false);
+    }
+  };
+  if (existing || pickedPoint) addStay(existing || pickedPoint);
+  else resolvePoint(input, 'the stay location', addStay).catch(() => {
+    if (submissionId !== staySubmissionId) return;
+    setStaySubmissionPending(false);
+    setStatus('Could not resolve that location.');
+  });
 });
 
 $('#departure-form').addEventListener('submit', (e) => {
@@ -506,6 +612,10 @@ const mobileQuery = window.matchMedia('(max-width: 800px)');
  */
 function setView(view) {
   if (view === 'map' && !mobileQuery.matches) return;
+  if (view !== 'map' && pickCallback) {
+    stopPick();
+    cancelStaySubmission();
+  }
   document.body.dataset.view = view;
   for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('active', b.dataset.view === view);
   if (view !== 'map') {
@@ -663,7 +773,8 @@ if (getClientId()) loadGis().catch(() => {});
 // ---------------------------------------------------------------- Render
 
 function render() {
-  for (const sel of ['#stay-location', '#dep-from', '#dep-to']) locationOptions($(sel));
+  for (const sel of ['#dep-from', '#dep-to']) locationOptions($(sel));
+  $('#stay-locations').replaceChildren(...state.locations.map((l) => h('option', { value: stayLocationOptionValue(l) })));
   locationOptions($('#item-location'), { includeAuto: true });
   renderGroups();
   renderCalendar();

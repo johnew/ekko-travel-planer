@@ -4,6 +4,7 @@ import {
   addDays,
   createEmptyState,
   eachDay,
+  findLocationByName,
   formatDate,
   getDayPlan,
   getPlanWarnings,
@@ -15,6 +16,7 @@ import {
   pickNewer,
   removeLocation,
   safeUrl,
+  stayEndDate,
 } from '../src/model.js';
 
 const kyoto = { id: 'kyoto', name: 'Kyoto', lat: 35.0116, lng: 135.7681, color: '#e6194b' };
@@ -91,6 +93,25 @@ test('nearestLocation picks the closest location within range', () => {
   assert.equal(nearestLocation([kyoto, tokyo], { lat: 34.96, lng: 135.77 }).id, 'kyoto');
   assert.equal(nearestLocation([kyoto, tokyo], { lat: 35.68, lng: 139.7 }).id, 'tokyo');
   assert.equal(nearestLocation([kyoto, tokyo], { lat: 43.06, lng: 141.35 }), null);
+});
+
+test('stay location search reuses saved names, ignoring case and whitespace', () => {
+  assert.equal(findLocationByName([kyoto, tokyo], ' Kyoto '), kyoto);
+  assert.equal(findLocationByName([kyoto, tokyo], 'TOKYO'), tokyo);
+  assert.equal(findLocationByName([kyoto, tokyo], 'Osaka'), null);
+  assert.equal(findLocationByName([], 'Kyoto'), null);
+});
+
+test('stay end dates automatically move after the start, preserving later dates', () => {
+  assert.equal(stayEndDate('2026-08-09', ''), '2026-08-10');
+  assert.equal(stayEndDate('2026-08-09', '2026-08-08'), '2026-08-10');
+  assert.equal(stayEndDate('2026-08-09', '2026-08-09'), '2026-08-10');
+  assert.equal(stayEndDate('2026-08-09', '2026-08-11'), '2026-08-11');
+  assert.equal(stayEndDate('2026-08-09', 'invalid'), '2026-08-10');
+  assert.equal(stayEndDate('', '2026-08-11'), '');
+  assert.equal(stayEndDate('2026-02-30', ''), '');
+  assert.equal(stayEndDate('2026-12-31', ''), '2027-01-01');
+  assert.equal(stayEndDate('2024-02-28', ''), '2024-02-29');
 });
 
 test('groupItemsByLocation groups by location ordered by first stay, unassigned last', () => {
