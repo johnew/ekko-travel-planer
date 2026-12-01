@@ -37,6 +37,8 @@ let stayLocationId = null;
 let staySubmissionPending = false;
 let staySubmissionId = 0;
 let selectingStayEnd = false;
+let editingLocationId = null;
+let editingScheduleEntry = null;
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -303,10 +305,33 @@ function renderGroups() {
   }
   container.replaceChildren(...groups.map(({ location, items }) => {
     const schedule = location ? getLocationSchedule(state, location.id) : null;
+    const nameForm = location && editingLocationId === location.id
+      ? h('form', {
+        class: 'inline-edit location-edit',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const name = e.currentTarget.elements.namedItem('name').value.trim();
+          if (!name) return;
+          editingLocationId = null;
+          update((s) => { s.locations.find((l) => l.id === location.id).name = name; });
+        },
+      },
+      h('input', { name: 'name', value: location.name, maxlength: 120, required: true, autofocus: true, 'aria-label': 'Location name' }),
+      h('button', { class: 'btn primary', type: 'submit' }, 'Save'),
+      h('button', {
+        class: 'btn', type: 'button',
+        onclick: () => { editingLocationId = null; renderGroups(); },
+      }, 'Cancel'))
+      : null;
     const header = h('div', { class: 'group-header' },
       h('span', { class: 'dot', style: { background: location?.color || UNASSIGNED_COLOR } }),
-      h('h3', {}, location ? location.name : 'Not linked to a location'),
+      nameForm || h('h3', {}, location ? location.name : 'Not linked to a location'),
       h('span', { class: 'count' }, String(items.length)),
+      location && !nameForm ? h('button', {
+        class: 'icon', title: `Edit ${location.name}`,
+        'aria-label': `Edit ${location.name}`,
+        onclick: () => { editingLocationId = location.id; renderGroups(); },
+      }, '✎') : null,
       location ? h('button', {
         class: 'icon', title: `Remove ${location.name}`,
         onclick: () => {
@@ -466,9 +491,42 @@ function renderCalendar() {
   $('#schedule').replaceChildren(...entries.map((entry) => {
     if (entry.kind === 'stay') {
       const loc = locationById(entry.s.locationId);
+      const editing = editingScheduleEntry === `stay:${entry.s.id}`;
+      if (editing) {
+        const startInput = h('input', { name: 'start', type: 'date', value: entry.s.start, required: true });
+        const endInput = h('input', { name: 'end', type: 'date', value: entry.s.end, min: entry.s.start, required: true });
+        startInput.addEventListener('input', () => {
+          endInput.min = startInput.value;
+          if (endInput.value < startInput.value) endInput.value = startInput.value;
+        });
+        return h('li', { class: 'schedule-stay schedule-editing' },
+          h('form', {
+            class: 'inline-edit schedule-edit',
+            onsubmit: (e) => {
+              e.preventDefault();
+              const start = e.currentTarget.elements.start.value;
+              const end = e.currentTarget.elements.end.value;
+              if (!start || !end || end < start) return;
+              editingScheduleEntry = null;
+              update((st) => Object.assign(st.stays.find((x) => x.id === entry.s.id), { start, end }));
+            },
+          },
+          h('label', {}, 'From', startInput),
+          h('label', {}, 'To', endInput),
+          h('button', { class: 'btn primary', type: 'submit' }, 'Save'),
+          h('button', {
+            class: 'btn', type: 'button',
+            onclick: () => { editingScheduleEntry = null; renderCalendar(); },
+          }, 'Cancel')));
+      }
       return h('li', { class: 'schedule-stay' },
         h('span', { class: 'dot', style: { background: loc?.color } }),
         h('span', {}, `${formatRange(entry.s.start, entry.s.end)} · ${loc?.name ?? '?'}`),
+        h('button', {
+          class: 'icon', title: 'Edit stay dates',
+          'aria-label': 'Edit stay dates',
+          onclick: () => { editingScheduleEntry = `stay:${entry.s.id}`; renderCalendar(); },
+        }, '✎'),
         h('button', {
           class: 'icon', title: 'Remove stay',
           onclick: () => update((st) => { st.stays = st.stays.filter((x) => x.id !== entry.s.id); }),
@@ -476,8 +534,37 @@ function renderCalendar() {
     }
     const from = locationById(entry.d.fromLocationId);
     const to = locationById(entry.d.toLocationId);
+    const editing = editingScheduleEntry === `departure:${entry.d.id}`;
+    if (editing) {
+      return h('li', { class: 'schedule-departure schedule-editing' },
+        h('form', {
+          class: 'inline-edit schedule-edit',
+          onsubmit: (e) => {
+            e.preventDefault();
+            const date = e.currentTarget.elements.date.value;
+            const time = e.currentTarget.elements.time.value;
+            if (!date) return;
+            editingScheduleEntry = null;
+            update((st) => Object.assign(st.departures.find((x) => x.id === entry.d.id), {
+              date, time,
+            }));
+          },
+        },
+        h('label', {}, 'Date', h('input', { name: 'date', type: 'date', value: entry.d.date, required: true })),
+        h('label', {}, 'Time', h('input', { name: 'time', type: 'time', value: entry.d.time })),
+        h('button', { class: 'btn primary', type: 'submit' }, 'Save'),
+        h('button', {
+          class: 'btn', type: 'button',
+          onclick: () => { editingScheduleEntry = null; renderCalendar(); },
+        }, 'Cancel')));
+    }
     return h('li', { class: 'schedule-departure' },
       h('span', {}, `✈ ${formatDate(entry.d.date)}${entry.d.time ? ` ${entry.d.time}` : ''} · Leave ${from?.name ?? '?'} → ${to?.name ?? '?'}${entry.d.note ? ` (${entry.d.note})` : ''}`),
+      h('button', {
+        class: 'icon', title: 'Edit travel date and time',
+        'aria-label': 'Edit travel date and time',
+        onclick: () => { editingScheduleEntry = `departure:${entry.d.id}`; renderCalendar(); },
+      }, '✎'),
       h('button', {
         class: 'icon', title: 'Remove travel marker',
         onclick: () => update((st) => { st.departures = st.departures.filter((x) => x.id !== entry.d.id); }),
