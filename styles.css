@@ -239,6 +239,11 @@ details.more[open] { display: flex; flex-direction: column; gap: 8px; }
 }
 .group-header { display: flex; align-items: center; gap: 8px; }
 .group-header h3 { margin: 0; font-size: 16px; flex: 1; min-width: 0; }
+.inline-edit { display: flex; align-items: end; gap: 6px; min-width: 0; }
+.inline-edit input { min-width: 0; }
+.location-edit { flex: 1; }
+.location-edit input { flex: 1; }
+.inline-edit .btn { padding: 6px 9px; white-space: nowrap; }
 .count { background: var(--surface-hover); color: var(--muted); border-radius: 10px; padding: 1px 8px; font-size: 12px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
 .group-schedule { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
@@ -308,6 +313,10 @@ details.more[open] { display: flex; flex-direction: column; gap: 8px; }
 .schedule { list-style: none; padding: 0; margin: 0; }
 .schedule li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .schedule li > span:not(.dot) { flex: 1; }
+.schedule-editing { align-items: stretch !important; }
+.schedule-edit { flex: 1; flex-wrap: wrap; }
+.schedule-edit label { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 120px; color: var(--muted); font-size: 12px; }
+.schedule-edit input { width: 100%; }
 .schedule-departure { color: var(--danger); font-weight: 600; }
 
 /* ---------- Map ---------- */
